@@ -1,0 +1,51 @@
+@startuml
+!theme plain
+skinparam linetype ortho
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam defaultFontSize 12
+skinparam ArrowThickness 2.5
+
+title "LLM Inference Autoscaling Architecture"
+
+left to right direction
+
+skinparam rectangle {
+    BackgroundColor<<req>> #E3F2FD
+    BackgroundColor<<proc>> #C8E6C9
+    BackgroundColor<<queue>> #FFE0B2
+    BackgroundColor<<auto>> #FFF9C4
+}
+
+rectangle "Clients" as C <<req>>
+rectangle "API Layer\nFastAPI Service" as API <<proc>>
+database "Redis Queue" as Q <<queue>>
+rectangle "Worker Layer\nJob Processors" as W <<proc>>
+
+rectangle "HPA\n(CPU-based)" as HPA <<auto>>
+rectangle "KEDA\n(Queue-based)" as KEDA <<auto>>
+
+C --> API : "1. Requests"
+API --> Q : "2. Enqueue"
+Q --> W : "3. Dequeue"
+W --> Q : "4. Metrics"
+
+API -up-> HPA : "CPU"
+HPA -down-> API : "Scale 1-8"
+Q -up-> KEDA : "Queue Length"
+KEDA -down-> W : "Scale 1-5"
+
+note bottom of HPA
+  <b>HPA:</b> Monitors CPU utilization (40% target)
+  and scales API pods from 1-8 replicas
+end note
+
+note bottom of KEDA
+  <b>KEDA:</b> Monitors queue length (20 items target)
+  and scales worker pods from 1-5 replicas
+end note
+
+@enduml
+

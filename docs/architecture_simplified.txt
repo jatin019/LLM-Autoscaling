@@ -1,0 +1,169 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                  LLM Inference API - System Architecture                     ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           CLIENT LAYER                                       │
+├─────────────────────────────────────────────────────────────────────────────┤
+│  [K6 Load Generator]  [Locust]  [External Clients]                          │
+│         │                 │            │                                     │
+│         └─────────────────┴────────────┘                                    │
+│                         │                                                    │
+└─────────────────────────┼────────────────────────────────────────────────────┘
+                          │ HTTP GET /infer?query=...
+                          ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        KUBERNETES CLUSTER                                    │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  ┌────────────────────────────────────────────────────────────────────┐    │
+│  │                    INGRESS LAYER                                    │    │
+│  │  [llm-api-svc] Service (NodePort: 8000/30001)                      │    │
+│  └────────────────────────┬───────────────────────────────────────────┘    │
+│                           │                                                  │
+│                           │ Load Balanced                                   │
+│        ┌──────────────────┼──────────────────┐                              │
+│        │                  │                  │                              │
+│        ▼                  ▼                  ▼                              │
+│  ┌─────────┐        ┌─────────┐        ┌─────────┐                         │
+│  │ API Pod │        │ API Pod │  ...   │ API Pod │                         │
+│  │    1    │        │    2    │        │    N    │                         │
+│  │(Role:   │        │(Role:   │        │(Role:   │                         │
+│  │ api)    │        │ api)    │        │ api)    │                         │
+│  └────┬────┘        └────┬────┘        └────┬────┘                         │
+│       │                  │                  │                               │
+│       └──────────────────┴──────────────────┘                               │
+│                        │ LPUSH jobs                                         │
+│                        ▼                                                     │
+│  ┌────────────────────────────────────────────────────────────────────┐    │
+│  │                    MESSAGE QUEUE LAYER                             │    │
+│  │  ┌──────────────────────────────────────────────────────────────┐ │    │
+│  │  │  [Redis Server] (Port: 6379)                                 │ │    │
+│  │  │  • Queue: "requests" (List)                                  │ │    │
+│  │  │  • Metrics: "metrics" (Hash)                                 │ │    │
+│  │  │    - enqueued, processed, lat_sum_ms, lat_count, errors      │ │    │
+│  │  └──────────────────────────────────────────────────────────────┘ │    │
+│  └────────────────────────┬───────────────────────────────────────────┘    │
+│                           │ BRPOP jobs                                     │
+│        ┌──────────────────┼──────────────────┐                              │
+│        │                  │                  │                              │
+│        ▼                  ▼                  ▼                              │
+│  ┌─────────┐        ┌─────────┐        ┌─────────┐                         │
+│  │ Worker  │        │ Worker  │  ...   │ Worker  │                         │
+│  │  Pod 1  │        │  Pod 2  │        │  Pod N  │                         │
+│  │(Role:   │        │(Role:   │        │(Role:   │                         │
+│  │worker)  │        │worker)  │        │worker)  │                         │
+│  └────┬────┘        └────┬────┘        └────┬────┘                         │
+│       │                  │                  │                               │
+│       └──────────────────┴──────────────────┘                               │
+│                        │ Update metrics                                     │
+│                        ▼                                                     │
+│                    [Redis Server]                                            │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        AUTOSCALING LAYER                                     │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  ┌────────────────────────────────────────────────────────────────────┐    │
+│  │  [HPA - HorizontalPodAutoscaler]                                   │    │
+│  │  • Target: llm-api deployment                                      │    │
+│  │  • Metric: CPU Utilization (40% target)                            │    │
+│  │  • Range: 1-8 replicas                                             │    │
+│  │  • Scale Up: 200% per 5s                                           │    │
+│  │  • Scale Down: 50% per 10s                                         │    │
+│  │                                                                     │    │
+│  │  Monitors: API Pod CPU → Scales API Pods                           │    │
+│  └────────────────────────────────────────────────────────────────────┘    │
+│                                                                              │
+│  ┌────────────────────────────────────────────────────────────────────┐    │
+│  │  [KEDA - ScaledObject]                                             │    │
+│  │  • Target: llm-worker deployment                                   │    │
+│  │  • Metric: Redis Queue Length (20 items target)                    │    │
+│  │  • Range: 1-5 replicas                                             │    │
+│  │  • Polling: 2 seconds                                              │    │
+│  │  • Cooldown: 10 seconds                                            │    │
+│  │                                                                     │    │
+│  │  Monitors: Redis Queue → Scales Worker Pods                        │    │
+│  └────────────────────────────────────────────────────────────────────┘    │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        MONITORING LAYER                                      │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  ┌────────────────────────────────────────────────────────────────────┐    │
+│  │  [Streamlit Dashboard]                                             │    │
+│  │  • Real-time metrics visualization                                 │    │
+│  │  • CPU vs API pods chart                                           │    │
+│  │  • Queue vs Worker pods chart                                      │    │
+│  │  • Hybrid load calculation (60% CPU + 40% Queue)                   │    │
+│  │  • SLA compliance (latency < 2000ms, queue < 100 items)            │    │
+│  │  • Cost analysis (₹0.08/min API, ₹0.05/min Worker)                 │    │
+│  │                                                                     │    │
+│  │  Data Sources:                                                     │    │
+│  │  • HTTP GET /stats (Redis metrics)                                 │    │
+│  │  • kubectl get hpa (CPU metrics)                                   │    │
+│  │  • kubectl get deploy (replica counts)                             │    │
+│  └────────────────────────────────────────────────────────────────────┘    │
+│                                                                              │
+│  ┌────────────────────────────────────────────────────────────────────┐    │
+│  │  [Metrics Collector]                                               │    │
+│  │  • CSV export of system metrics                                    │    │
+│  │  • Continuous data collection                                      │    │
+│  └────────────────────────────────────────────────────────────────────┘    │
+│                                                                              │
+│  ┌────────────────────────────────────────────────────────────────────┐    │
+│  │  [Plot Results]                                                    │    │
+│  │  • Analysis visualization                                          │    │
+│  │  • Queue length over time                                          │    │
+│  │  • Worker replicas over time                                       │    │
+│  │  • Average latency over time                                       │    │
+│  └────────────────────────────────────────────────────────────────────┘    │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+═══════════════════════════════════════════════════════════════════════════════
+
+                            DATA FLOW SUMMARY
+
+1. REQUEST FLOW:
+   Client → API Service → API Pod → Redis Queue → Worker Pod → Redis Metrics
+
+2. RESPONSE FLOW:
+   API Pod → Immediate 202 Response (Queued) → Client
+
+3. PROCESSING FLOW:
+   Worker Pod → Process Job → Update Metrics → Redis
+
+4. AUTOSCALING FLOW:
+   HPA: Monitor CPU → Scale API Pods
+   KEDA: Monitor Queue → Scale Worker Pods
+
+5. MONITORING FLOW:
+   Dashboard → API /stats → Redis Metrics
+   Dashboard → kubectl → Kubernetes Metrics
+
+═══════════════════════════════════════════════════════════════════════════════
+
+                          KEY CONFIGURATIONS
+
+API PODS:
+  • CPU Request: 100m, Limit: 500m
+  • Memory Request: 128Mi, Limit: 256Mi
+  • Replicas: 1-8 (HPA controlled)
+
+WORKER PODS:
+  • CPU Request: 100m, Limit: 500m
+  • Memory Request: 128Mi, Limit: 256Mi
+  • Replicas: 1-5 (KEDA controlled)
+
+REDIS:
+  • Image: redis:6
+  • Port: 6379
+  • Replicas: 1
+
+═══════════════════════════════════════════════════════════════════════════════
+

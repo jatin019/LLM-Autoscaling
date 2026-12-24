@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-api-svc
+spec:
+  type: NodePort   # expose service outside cluster via port
+  selector:
+    app: llm-api
+  ports:
+    - port: 8000       # container port
+      targetPort: 8000 # API listens inside pod
+      nodePort: 30001  # fixed external port (between 30000–32767)

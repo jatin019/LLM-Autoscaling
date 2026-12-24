@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-worker
+spec:
+  replicas: 0   # start from 0; KEDA will scale this
+  selector:
+    matchLabels:
+      app: llm-worker
+  template:
+    metadata:
+      labels:
+        app: llm-worker
+    spec:
+      containers:
+      - name: llm-worker
+        image: llm-api:latest
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: ROLE
+          value: "worker"
+        - name: REDIS_HOST
+          value: "redis"
+        - name: QUEUE_KEY
+          value: "requests"
+        - name: SLEEP_FAST_MIN
+          value: "0.5"
+        - name: SLEEP_FAST_MAX
+          value: "2.0"
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "256Mi"

@@ -1,0 +1,72 @@
+@startuml
+!theme plain
+skinparam linetype ortho
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontSize 11
+skinparam ArrowThickness 2
+
+title "Dashboard Data Collection and Processing Pipeline\nFigure 2: Monitoring Dashboard Implementation"
+
+left to right direction
+
+skinparam rectangle {
+    BackgroundColor<<source>> #E3F2FD
+    BackgroundColor<<collect>> #C8E6C9
+    BackgroundColor<<memory>> #FFF3E0
+    BackgroundColor<<process>> #F3E5F5
+    BackgroundColor<<visualize>> #FCE4EC
+}
+
+' Data Sources
+rectangle "Data Sources\n• API /stats Endpoint\n• kubectl API Calls\n• HPA Metrics Query" as Sources <<source>>
+
+rectangle "Data Collection\nModule\n(Polls every 5s)" as DataCollector <<collect>>
+
+rectangle "Data Buffer\nPandas DataFrame\n(Session State)" as DataFrame <<memory>>
+
+rectangle "Metric Calculation\nEngine\n• Hybrid Load Index\n• SLA Compliance\n• Cost Analysis" as CalcEngine <<process>>
+
+rectangle "Streamlit\nVisualization\nReal-time Charts" as Charts <<visualize>>
+
+' Simple linear flow
+Sources --> DataCollector
+DataCollector --> DataFrame
+DataFrame --> CalcEngine
+CalcEngine --> Charts
+
+note right of DataCollector
+  <b>Data Collection:</b>
+  Collects metrics every 5 seconds
+  from API, kubectl, and HPA
+end note
+
+note right of DataFrame
+  <b>Data Buffer:</b>
+  In-memory Pandas DataFrame
+  stored in Streamlit session state
+  (rolling window buffer,
+  not persistent storage)
+end note
+
+note right of CalcEngine
+  <b>Calculations:</b>
+  • Hybrid Load Index:
+    60% CPU + 40% Queue
+  • SLA Compliance:
+    Latency < 2000ms,
+    Queue < 100 items
+  • Cost Analysis
+end note
+
+note bottom of Charts
+  <b>Visualization:</b>
+  Real-time charts showing
+  CPU vs API Pods,
+  Queue vs Worker Pods,
+  Hybrid Load, SLA Metrics
+end note
+
+@enduml

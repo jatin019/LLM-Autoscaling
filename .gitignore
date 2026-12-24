@@ -1,0 +1,13 @@
+venv/
+venv
+IMPROVEMENTS.md
+LOAD_GENERATOR_CHANGES.md
+venv/
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+.vscode/
+*.log

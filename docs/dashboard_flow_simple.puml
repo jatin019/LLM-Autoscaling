@@ -1,0 +1,39 @@
+@startuml
+!theme plain
+skinparam linetype ortho
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontSize 11
+skinparam ArrowThickness 2
+
+title "Dashboard Data Collection and Processing Pipeline\nFigure 2: Monitoring Dashboard Implementation"
+
+left to right direction
+
+rectangle "Data Sources" as Sources #E3F2FD
+rectangle "Data Collection\n(5s polling)" as Collect #C8E6C9
+database "DataFrame\nStorage" as Store #FFF3E0
+rectangle "Calculation\nEngine" as Calculate #F3E5F5
+rectangle "Visualization\nCharts" as Visualize #FCE4EC
+
+Sources --> Collect
+Collect --> Store
+Store --> Calculate
+Calculate --> Visualize
+
+note right of Sources
+  • API /stats endpoint
+  • kubectl API calls
+  • HPA metrics query
+end note
+
+note right of Calculate
+  • Hybrid Load Index
+  • SLA Compliance
+  • Cost Analysis
+end note
+
+@enduml
+

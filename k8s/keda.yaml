@@ -1,0 +1,20 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: llm-worker-keda
+spec:
+  scaleTargetRef:
+    name: llm-worker
+  minReplicaCount: 1
+  maxReplicaCount: 5
+  pollingInterval: 2        # check Redis every 2s (default 30s)
+  cooldownPeriod: 30        # wait 30s before scaling down (allows queue to drain)
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: redis
+    metadata:
+      address: redis.default.svc.cluster.local:6379   # use the in-cluster Service, not a raw IP
+      listName: requests    # must match your app's QUEUE_KEY
+      listLength: "20"     # target: 20 items = scale up, < 20 = scale down

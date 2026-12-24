@@ -1,0 +1,67 @@
+@startuml
+!theme plain
+skinparam linetype ortho
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontSize 11
+skinparam ArrowThickness 2
+
+title "LLM Inference Autoscaling System Architecture\nHybrid CPU and Queue-based Scaling"
+
+left to right direction
+
+skinparam rectangle {
+    BackgroundColor<<client>> #E3F2FD
+    BackgroundColor<<api>> #C8E6C9
+    BackgroundColor<<queue>> #FFE0B2
+    BackgroundColor<<worker>> #E1BEE7
+    BackgroundColor<<autoscale>> #BBDEFB
+}
+
+' Main components in horizontal flow
+rectangle "Clients" as Clients <<client>>
+rectangle "API Service\nPort 8000" as Service <<api>>
+rectangle "API Pods\n1-8 Replicas" as API <<api>>
+database "Redis Queue\n& Metrics" as Redis <<queue>>
+rectangle "Worker Pods\n1-5 Replicas" as Workers <<worker>>
+
+' Autoscaling components
+rectangle "HPA\nCPU: 40%" as HPA <<autoscale>>
+rectangle "KEDA\nQueue: 20" as KEDA <<autoscale>>
+
+' Main request flow
+Clients --> Service : "HTTP /infer"
+Service --> API : "Load Balance"
+API --> Redis : "Enqueue"
+Redis --> Workers : "Dequeue"
+Workers --> Redis : "Metrics"
+
+' Autoscaling connections
+API -down-> HPA
+HPA -up-> API
+Redis -down-> KEDA
+KEDA -up-> Workers
+
+note right of HPA
+  <b>HPA:</b> CPU-based autoscaler
+  • Target: 40% CPU utilization
+  • Range: 1-8 API pods
+  • Policy: 200% up, 50% down
+end note
+
+note right of KEDA
+  <b>KEDA:</b> Queue-based autoscaler
+  • Target: 20 queue items
+  • Range: 1-5 worker pods
+  • Polling: 2s interval
+end note
+
+note bottom of Redis
+  <b>Redis:</b> Message queue and metrics storage
+  • Queue: "requests" list
+  • Metrics: enqueued, processed, latency
+end note
+
+@enduml

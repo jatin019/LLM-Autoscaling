@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llm-api
+  template:
+    metadata:
+      labels:
+        app: llm-api
+    spec:
+      containers:
+      - name: llm-api
+        image: llm-api:latest
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: ROLE
+          value: "api"
+        - name: REDIS_HOST
+          value: "redis"
+        - name: QUEUE_KEY
+          value: "requests"
+        ports:
+        - containerPort: 8000
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "256Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-api-svc
+spec:
+  type: NodePort
+  selector:
+    app: llm-api
+  ports:
+  - port: 8000
+    targetPort: 8000
+    nodePort: 30001
